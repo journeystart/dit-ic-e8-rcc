@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Experiment outputs, bitstreams, and checkpoints
+exp2_out/
+exp4_out/
+eval_outputs/
+test_full_out/
+checkpoints/
+runs/
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.tmp
+*.seg*
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

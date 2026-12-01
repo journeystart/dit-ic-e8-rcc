@@ -1,0 +1,94 @@
+{
+  "native_dcae_clean": {
+    "psnr": 24.856,
+    "ms_ssim": 0.8888,
+    "lpips": 0.0911,
+    "dists": 0.0466
+  },
+  "zeroshot": {
+    "sigma_0.5": {
+      "Hard_SQ_1D": {
+        "psnr": 20.653,
+        "ms_ssim": 0.7211,
+        "lpips": 0.2299,
+        "dists": 0.1249,
+        "fid": 89.27,
+        "latent_mse": 0.1343
+      },
+      "Scalar_UQ_1D": {
+        "psnr": 20.863,
+        "ms_ssim": 0.7261,
+        "lpips": 0.2173,
+        "dists": 0.1151,
+        "fid": 85.91,
+        "latent_mse": 0.1285
+      },
+      "E8_UQ_Pure": {
+        "psnr": 20.932,
+        "ms_ssim": 0.7284,
+        "lpips": 0.2156,
+        "dists": 0.1144,
+        "fid": 85.62,
+        "latent_mse": 0.1279
+      },
+      "E8_Chi10_RCC": {
+        "psnr": 20.914,
+        "ms_ssim": 0.7284,
+        "lpips": 0.2152,
+        "dists": 0.1125,
+        "fid": 83.79,
+        "latent_mse": 0.1279
+      },
+      "Gaussian_Oracle": {
+        "psnr": 20.9,
+        "ms_ssim": 0.7267,
+        "lpips": 0.2153,
+        "dists": 0.1143,
+        "fid": 86.4,
+        "latent_mse": 0.1277
+      }
+    },
+    "sigma_0.75": {
+      "Hard_SQ_1D": {
+        "psnr": 18.869,
+        "ms_ssim": 0.6046,
+        "lpips": 0.4507,
+        "dists": 0.2807,
+        "fid": 226.09,
+        "latent_mse": 0.2771
+      },
+      "Scalar_UQ_1D": {
+        "psnr": 19.824,
+        "ms_ssim": 0.6608,
+        "lpips": 0.2809,
+        "dists": 0.153,
+        "fid": 123.43,
+        "latent_mse": 0.2102
+      },
+      "E8_UQ_Pure": {
+        "psnr": 19.748,
+        "ms_ssim": 0.6574,
+        "lpips": 0.2825,
+        "dists": 0.1523,
+        "fid": 125.95,
+        "latent_mse": 0.21
+      },
+      "E8_Chi10_RCC": {
+        "psnr": 19.759,
+        "ms_ssim": 0.661,
+        "lpips": 0.2814,
+        "dists": 0.1498,
+        "fid": 123.28,
+        "latent_mse": 0.2106
+      },
+      "Gaussian_Oracle": {
+        "psnr": 19.793,
+        "ms_ssim": 0.6587,
+        "lpips": 0.2805,
+        "dists": 0.1512,
+        "fid": 125.9,
+        "latent_mse": 0.2093
+      }
+    }
+  }
+}

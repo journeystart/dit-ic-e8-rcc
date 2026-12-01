@@ -1,0 +1,14 @@
+diffusers>=0.32.0
+transformers>=4.44.0
+accelerate>=0.33.0
+peft>=0.12.0
+safetensors>=0.4.3
+compressai>=1.2.6
+pyiqa>=0.1.12
+lpips>=0.1.4
+torchmetrics>=1.4.0
+torch-fidelity>=0.3.0
+einops>=0.8.0
+requests>=2.31.0
+matplotlib>=3.8.0
+Pillow>=10.0.0
