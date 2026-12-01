@@ -23,8 +23,8 @@ Self-contained PyTorch + CompressAI implementation of **Flow-Aligned Scale-Modul
 Open **`colab_a100_train.ipynb`** directly in Google Colab (**File → Open notebook → GitHub**), or run:
 
 ```bash
-git clone https://github.com/<YOUR_USERNAME>/<YOUR_REPO>.git
-cd <YOUR_REPO>
+git clone https://github.com/journeystart/dit-ic-e8-rcc.git
+cd dit-ic-e8-rcc
 pip install -r requirements.txt
 
 # 1. Pull native Sana-600M transformer + DC-AE vae + scheduler (~2.27 GiB, ~25s on Colab)
