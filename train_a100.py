@@ -132,6 +132,9 @@ def main():
     parser.add_argument("--use_wandb", type=int, default=0, help="Set 1 to log live curves to Weights & Biases")
     parser.add_argument("--wandb_project", type=str, default="dit-ic-e8-rcc")
     parser.add_argument("--wandb_name", type=str, default="")
+    parser.add_argument("--use_swanlab", type=int, default=0, help="Set 1 to log live curves to SwanLab (swanlab.cn)")
+    parser.add_argument("--swanlab_project", type=str, default="dit-ic-e8-rcc")
+    parser.add_argument("--swanlab_name", type=str, default="")
     args = parser.parse_args()
 
     seed_everything(args.seed)
@@ -243,6 +246,20 @@ def main():
         except Exception as e:
             print(f"[W&B Warning] Failed to init wandb ({e}); continuing with local JSONL logs.", flush=True)
 
+    swanlab_run = None
+    if bool(args.use_swanlab):
+        try:
+            import swanlab
+            exp_name = args.swanlab_name or os.path.basename(os.path.normpath(args.save_dir))
+            swanlab_run = swanlab.init(
+                project=args.swanlab_project,
+                experiment_name=exp_name,
+                config=vars(args),
+            )
+            print("[SwanLab] Live dashboard initialized!", flush=True)
+        except Exception as e:
+            print(f"[SwanLab Warning] Failed to init swanlab ({e}); continuing with local JSONL logs.", flush=True)
+
     model.train()
     t0 = time.perf_counter()
     hist_path = os.path.join(args.save_dir, "train_history.jsonl")
@@ -319,18 +336,21 @@ def main():
             }
             with open(hist_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
+            log_train_dict = {
+                "train/psnr": rec["psnr_tr"],
+                "train/lpips": rec["lpips_tr"],
+                "train/dists": rec["dists_tr"],
+                "train/lat_mse": rec["lat_mse"],
+                "train/bpp_est": rec["bpp_est"],
+                "train/coset_bpp": rec["coset_bpp"],
+                "train/adv_w": rec["adv_w"],
+                "train/d_loss": rec["d_loss"],
+                "train/lr": rec["lr"],
+            }
             if wandb_run is not None:
-                wandb_run.log({
-                    "train/psnr": rec["psnr_tr"],
-                    "train/lpips": rec["lpips_tr"],
-                    "train/dists": rec["dists_tr"],
-                    "train/lat_mse": rec["lat_mse"],
-                    "train/bpp_est": rec["bpp_est"],
-                    "train/coset_bpp": rec["coset_bpp"],
-                    "train/adv_w": rec["adv_w"],
-                    "train/d_loss": rec["d_loss"],
-                    "train/lr": rec["lr"],
-                }, step=step)
+                wandb_run.log(log_train_dict, step=step)
+            if swanlab_run is not None:
+                swanlab_run.log(log_train_dict, step=step)
             print(
                 f"[{args.mode} {step:05d}/{args.steps}] psnr={rec['psnr_tr']:.2f}dB | lp={rec['lpips_tr']:.4f} | "
                 f"ds={rec['dists_tr']:.4f} | bpp={rec['bpp_est']:.5f} (cos={rec['coset_bpp']:.5f}) | "
@@ -371,16 +391,19 @@ def main():
             print(f"  >>> [EMA Kodak Real .bin @ step {step}]: {val_res} | rd_score={rd_score:.4f}", flush=True)
             with open(os.path.join(args.save_dir, "val_history.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps(val_res) + "\n")
+            log_val_dict = {
+                "val_kodak/bpp": val_res["bpp"],
+                "val_kodak/psnr": val_res["psnr"],
+                "val_kodak/ms_ssim": val_res["ms_ssim"],
+                "val_kodak/lpips": val_res["lpips"],
+                "val_kodak/dists": val_res["dists"],
+                "val_kodak/fid": val_res["fid"],
+                "val_kodak/rd_score": rd_score,
+            }
             if wandb_run is not None:
-                wandb_run.log({
-                    "val_kodak/bpp": val_res["bpp"],
-                    "val_kodak/psnr": val_res["psnr"],
-                    "val_kodak/ms_ssim": val_res["ms_ssim"],
-                    "val_kodak/lpips": val_res["lpips"],
-                    "val_kodak/dists": val_res["dists"],
-                    "val_kodak/fid": val_res["fid"],
-                    "val_kodak/rd_score": rd_score,
-                }, step=step)
+                wandb_run.log(log_val_dict, step=step)
+            if swanlab_run is not None:
+                swanlab_run.log(log_val_dict, step=step)
             if rd_score < best_rd_score:
                 best_rd_score = rd_score
                 with ema.average_parameters(model):
@@ -394,6 +417,8 @@ def main():
 
     if wandb_run is not None:
         wandb_run.finish()
+    if swanlab_run is not None:
+        swanlab_run.finish()
     print("\nTraining finished cleanly!", flush=True)
 
 
