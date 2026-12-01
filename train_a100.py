@@ -129,6 +129,9 @@ def main():
     parser.add_argument("--resume", type=str, default="auto", help="'auto', 'none', or path to checkpoint")
     parser.add_argument("--init_from", type=str, default="", help="Warm-start weights only (Stage1 -> Stage2 or new lrd)")
     parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--use_wandb", type=int, default=0, help="Set 1 to log live curves to Weights & Biases")
+    parser.add_argument("--wandb_project", type=str, default="dit-ic-e8-rcc")
+    parser.add_argument("--wandb_name", type=str, default="")
     args = parser.parse_args()
 
     seed_everything(args.seed)
@@ -186,6 +189,7 @@ def main():
 
     start_step = 0
     best_rd_score = float("inf")
+    wandb_run_id = None
     latest_ckpt = os.path.join(args.save_dir, "latest.pt")
 
     if args.resume == "auto" and os.path.isfile(latest_ckpt):
@@ -201,6 +205,7 @@ def main():
         sched_g.load_state_dict(ckpt["sched_g"])
         start_step = int(ckpt["step"])
         best_rd_score = float(ckpt.get("best_rd_score", float("inf")))
+        wandb_run_id = ckpt.get("wandb_run_id", None)
         print(f"[Resume] Successfully resumed at step {start_step}/{args.steps}!", flush=True)
     elif args.resume not in ("auto", "none", "") and os.path.isfile(args.resume):
         ckpt = torch.load(args.resume, map_location="cpu", weights_only=False)
@@ -220,6 +225,23 @@ def main():
                         p.data.copy_(ckpt["ema"][n].to(device=p.device, dtype=p.dtype))
         else:
             ema = TrainableEMA(model, decay=args.ema_decay)
+
+    wandb_run = None
+    if bool(args.use_wandb):
+        try:
+            import wandb
+            run_name = args.wandb_name or os.path.basename(os.path.normpath(args.save_dir))
+            wandb_run = wandb.init(
+                project=args.wandb_project,
+                name=run_name,
+                id=wandb_run_id,
+                resume="allow",
+                config=vars(args),
+            )
+            wandb_run_id = wandb_run.id
+            print(f"[W&B] Live dashboard: {wandb_run.url}", flush=True)
+        except Exception as e:
+            print(f"[W&B Warning] Failed to init wandb ({e}); continuing with local JSONL logs.", flush=True)
 
     model.train()
     t0 = time.perf_counter()
@@ -297,6 +319,18 @@ def main():
             }
             with open(hist_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
+            if wandb_run is not None:
+                wandb_run.log({
+                    "train/psnr": rec["psnr_tr"],
+                    "train/lpips": rec["lpips_tr"],
+                    "train/dists": rec["dists_tr"],
+                    "train/lat_mse": rec["lat_mse"],
+                    "train/bpp_est": rec["bpp_est"],
+                    "train/coset_bpp": rec["coset_bpp"],
+                    "train/adv_w": rec["adv_w"],
+                    "train/d_loss": rec["d_loss"],
+                    "train/lr": rec["lr"],
+                }, step=step)
             print(
                 f"[{args.mode} {step:05d}/{args.steps}] psnr={rec['psnr_tr']:.2f}dB | lp={rec['lpips_tr']:.4f} | "
                 f"ds={rec['dists_tr']:.4f} | bpp={rec['bpp_est']:.5f} (cos={rec['coset_bpp']:.5f}) | "
@@ -318,6 +352,7 @@ def main():
                 "opt_d": opt_d.state_dict(),
                 "sched_g": sched_g.state_dict(),
                 "best_rd_score": best_rd_score,
+                "wandb_run_id": wandb_run_id,
             }
             atomic_save_ckpt(payload, latest_ckpt)
             print(f"  -> Saved crash-safe checkpoint: {latest_ckpt}", flush=True)
@@ -336,6 +371,16 @@ def main():
             print(f"  >>> [EMA Kodak Real .bin @ step {step}]: {val_res} | rd_score={rd_score:.4f}", flush=True)
             with open(os.path.join(args.save_dir, "val_history.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps(val_res) + "\n")
+            if wandb_run is not None:
+                wandb_run.log({
+                    "val_kodak/bpp": val_res["bpp"],
+                    "val_kodak/psnr": val_res["psnr"],
+                    "val_kodak/ms_ssim": val_res["ms_ssim"],
+                    "val_kodak/lpips": val_res["lpips"],
+                    "val_kodak/dists": val_res["dists"],
+                    "val_kodak/fid": val_res["fid"],
+                    "val_kodak/rd_score": rd_score,
+                }, step=step)
             if rd_score < best_rd_score:
                 best_rd_score = rd_score
                 with ema.average_parameters(model):
@@ -347,6 +392,8 @@ def main():
                 print(f"  *** New Best EMA Checkpoint saved (rd_score={best_rd_score:.4f})! ***", flush=True)
             model.train()
 
+    if wandb_run is not None:
+        wandb_run.finish()
     print("\nTraining finished cleanly!", flush=True)
 
 
