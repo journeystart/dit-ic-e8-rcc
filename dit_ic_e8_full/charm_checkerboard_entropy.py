@@ -24,11 +24,36 @@ Key Mathematical Guarantees:
 
 import math
 import struct
+from contextlib import contextmanager
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from compressai.entropy_models import EntropyBottleneck
 from compressai.ans import BufferedRansEncoder, RansDecoder
+
+
+@contextmanager
+def _deterministic_fp32_context():
+    """
+    Temporarily disables TF32 and enforces deterministic cuDNN during real `.bin`
+    autoregressive entropy coding so encoder & decoder are 0-ULP identical on all GPUs
+    (including Blackwell sm_120 / Hopper / Ampere), without affecting training speed.
+    """
+    prev_matmul = torch.backends.cuda.matmul.allow_tf32
+    prev_cudnn_tf32 = torch.backends.cudnn.allow_tf32
+    prev_det = torch.backends.cudnn.deterministic
+    prev_bench = torch.backends.cudnn.benchmark
+    try:
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+        yield
+    finally:
+        torch.backends.cuda.matmul.allow_tf32 = prev_matmul
+        torch.backends.cudnn.allow_tf32 = prev_cudnn_tf32
+        torch.backends.cudnn.deterministic = prev_det
+        torch.backends.cudnn.benchmark = prev_bench
 
 from e8_rcc import (
     G_E8,
@@ -285,6 +310,10 @@ class CharmCheckerboardE8Codec(nn.Module):
         Encodes z0 (1, 32, H, W) into a single self-contained binary payload using
         8 causal sub-passes (4 groups x {Anchor, Non-Anchor}) + CompressAI C++ rANS.
         """
+        with _deterministic_fp32_context():
+            return self._compress_to_bytes_impl(z0, use_chi10=use_chi10, shared_seed=shared_seed, rate_scale_mult=rate_scale_mult)
+
+    def _compress_to_bytes_impl(self, z0: torch.Tensor, use_chi10: bool = False, shared_seed: int = 2026, rate_scale_mult: float = 1.0):
         assert z0.shape[0] == 1, "Bitstream packing operates per single image (B=1)"
         _, _, H, W = z0.shape
         device, dtype = z0.device, z0.dtype
@@ -364,6 +393,10 @@ class CharmCheckerboardE8Codec(nn.Module):
         """
         Causally decodes z_tilde (1, 32, H, W) and sigma_q_sp (1, 1, H, W) from single FIFO rANS streams.
         """
+        with _deterministic_fp32_context():
+            return self._decompress_from_bytes_impl(payload, device=device, use_chi10=use_chi10, shared_seed=shared_seed, rate_scale_mult=rate_scale_mult)
+
+    def _decompress_from_bytes_impl(self, payload: bytes, device: torch.device, use_chi10: bool = False, shared_seed: int = 2026, rate_scale_mult: float = 1.0):
         hdr_size = struct.calcsize("<HHHHIII")
         H, W, zH, zW, lz, lc, lk = struct.unpack("<HHHHIII", payload[:hdr_size])
         pos = hdr_size
