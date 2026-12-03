@@ -39,15 +39,19 @@ python train_a100.py \
   --mode e8_uq --patch_size 512 --batch_size 8 --grad_accum 2 \
   --lora_dit 128 --lora_vae 64 --lrd 2.0 --use_gan 0 --steps 20000 --resume auto
 
-# 3. Stage 2: Adaptive PatchGAN Fine-Tuning (15k steps warm-started from Stage 1 best EMA)
+# 3. Stage 2: Surgical Multi-Scale SpectralNorm PatchGAN Refinement (Bitstream-Locked, ~5k steps)
 python train_a100.py \
   --sana_dir /content/Sana_600M_native \
   --train_dirs /content/dataset/DIV2K_train_HR /content/dataset/CLIC2020_train \
   --val_dir /content/dataset/kodak \
-  --save_dir /content/drive/MyDrive/dit_ic_e8_runs/anchor_lrd2.0_stage2_gan \
+  --save_dir /content/drive/MyDrive/dit_ic_e8_runs/anchor_lrd2.0_stage2_gan_v2 \
   --init_from /content/drive/MyDrive/dit_ic_e8_runs/anchor_lrd2.0_stage1/best_kodak.pt \
   --mode e8_uq --patch_size 512 --batch_size 8 --grad_accum 2 \
-  --lora_dit 128 --lora_vae 64 --lrd 2.0 --use_gan 1 --disc_weight 0.25 --steps 15000 --resume auto
+  --lora_dit 128 --lora_vae 64 --lrd 2.0 \
+  --use_gan 1 --disc_type multiscale_sn --freeze_encoder 1 \
+  --d_warmup_steps 500 --gan_ramp_steps 1000 \
+  --lr 2e-5 --lr_d 1e-4 --disc_weight 0.12 --max_adv_w 0.15 \
+  --steps 5000 --eval_every 1000 --resume auto
 
 # 4. Real .bin Benchmark & BD-Rate Plot vs Official DiT-IC (CVPR 2026)
 python eval_benchmark.py \

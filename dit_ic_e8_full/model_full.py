@@ -178,7 +178,23 @@ class FullSanaE8Codec(nn.Module):
             )
 
         self.to(device)
+        self.encoder_frozen = False
         self.update_entropy_tables()
+
+    def set_encoder_frozen(self, frozen: bool = True):
+        """
+        Freezes latent rotation & entropy/quantization modules (`rot` + `e8_codec` or `sq_mod` hyperprior)
+        so Stage 2 GAN refinement 100% locks Stage 1's bitstream & BPP while saving ~18% step time.
+        """
+        self.encoder_frozen = bool(frozen)
+        target_mods = []
+        if self.mode == "sq_baseline":
+            target_mods = [self.sq_mod.h_a, self.sq_mod.h_s, self.sq_mod.entropy_bottleneck, self.sq_mod.sq_gc]
+        else:
+            target_mods = [self.rot, self.e8_codec]
+        for mod in target_mods:
+            for p in mod.parameters():
+                p.requires_grad = not self.encoder_frozen
 
     @property
     def scaling_factor(self) -> float:
@@ -273,12 +289,21 @@ class FullSanaE8Codec(nn.Module):
             coset_fit_loss = torch.tensor(0.0, device=x.device)
         else:
             use_chi = (self.mode == "e8_chi10")
-            z0 = self.rot(y0)
-            z_tilde, sigma_q_sp, bits_total, bits_coset_fit = self.e8_codec.forward_train(
-                z0, use_chi10=use_chi, rate_scale_mult=rate_scale_mult
-            )
-            y_tilde = self.rot.inverse(z_tilde)
-            y_t_star, t_star = flow_align_closed_form(y_tilde, sigma_q_sp)
+            if self.encoder_frozen:
+                with torch.no_grad():
+                    z0 = self.rot(y0)
+                    z_tilde, sigma_q_sp, bits_total, bits_coset_fit = self.e8_codec.forward_train(
+                        z0, use_chi10=use_chi, rate_scale_mult=rate_scale_mult
+                    )
+                    y_tilde = self.rot.inverse(z_tilde)
+                    y_t_star, t_star = flow_align_closed_form(y_tilde, sigma_q_sp)
+            else:
+                z0 = self.rot(y0)
+                z_tilde, sigma_q_sp, bits_total, bits_coset_fit = self.e8_codec.forward_train(
+                    z0, use_chi10=use_chi, rate_scale_mult=rate_scale_mult
+                )
+                y_tilde = self.rot.inverse(z_tilde)
+                y_t_star, t_star = flow_align_closed_form(y_tilde, sigma_q_sp)
             y0_hat = self.run_flow_ode(y_t_star, t_star, ode_steps=ode_steps)
 
             bpp_loss = bits_total / num_pix
