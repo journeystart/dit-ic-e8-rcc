@@ -76,10 +76,14 @@ def evaluate_dataset_real_bin(
     rate_scale_mult: float = 1.0,
     ode_steps: int = 1,
     seed: int = 2026,
+    save_img_dir: str = "",
 ) -> Dict[str, float]:
     model.eval()
     model.update_entropy_tables()
     os.makedirs(out_bin_dir, exist_ok=True)
+    if save_img_dir:
+        os.makedirs(save_img_dir, exist_ok=True)
+        to_pil = transforms.ToPILImage()
     device = next(model.parameters()).device
 
     psnr_m = pyiqa.create_metric("psnr", device="cpu")
@@ -109,6 +113,8 @@ def evaluate_dataset_real_bin(
 
         rec_01 = (rec_p[:, :, :H, :W] * 0.5 + 0.5).clamp(0.0, 1.0)
         gt_01 = (im * 0.5 + 0.5).clamp(0.0, 1.0)
+        if save_img_dir:
+            to_pil(rec_01[0].cpu()).save(os.path.join(save_img_dir, f"{fname}.png"))
         update_mentzer_patch_fid(gt_01.cpu(), rec_01.cpu(), fid_metric=fid_m)
         bpps.append(tot_bits / float(H * W))
         psnrs.append(psnr_m(rec_01.cpu(), gt_01.cpu()).item())
@@ -183,6 +189,7 @@ def main():
     parser.add_argument("--mults", type=float, nargs="+", default=[0.75, 1.0, 1.35])
     parser.add_argument("--ode_steps", type=int, nargs="+", default=[1, 2])
     parser.add_argument("--use_ema", type=int, default=1)
+    parser.add_argument("--save_imgs", type=int, default=0, help="Set 1 to save reconstructed PNGs for every bitrate point")
     args = parser.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -217,7 +224,10 @@ def main():
         for k_ode in args.ode_steps:
             for mult in mult_list:
                 bin_sub = os.path.join(args.out_dir, f"bins_c{ckpt_idx}_ode{k_ode}_m{mult}")
-                res = evaluate_dataset_real_bin(model, test_files, bin_sub, rate_scale_mult=mult, ode_steps=k_ode)
+                img_sub = os.path.join(args.out_dir, f"imgs_c{ckpt_idx}_ode{k_ode}_m{mult}") if args.save_imgs else ""
+                res = evaluate_dataset_real_bin(
+                    model, test_files, bin_sub, rate_scale_mult=mult, ode_steps=k_ode, save_img_dir=img_sub
+                )
                 res["ckpt"] = os.path.basename(ckpt_path)
                 res["mult"] = mult
                 res["ode_steps"] = k_ode
